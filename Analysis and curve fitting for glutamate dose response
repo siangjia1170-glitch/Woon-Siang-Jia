@@ -1,11 +1,15 @@
-# IMPORTANT: When USE_SIMULATED_DATA = True, the data here are SIMULATED, when USE_SIMULATED_DATA = FALSE, user need to input their data
-# They are not real measurements from lab.
+# IMPORTANT: When USE_SIMULATED_DATA = True, the data here are SIMULATED.
+# They are not real GRIA3 measurements.
+# The aim is to practise the workflow: simulate -> fit -> tabulate -> plot.
 
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
-from IPython.display import display
+try:
+    from IPython.display import display
+except ImportError:
+    display = None
 
 # --- SWITCH DATA SOURCE HERE ------------------------------------------------------------------------
 USE_SIMULATED_DATA = True   # Set to False to use your own real measurements
@@ -14,7 +18,6 @@ USE_SIMULATED_DATA = True   # Set to False to use your own real measurements
 # Hill equation
 def hill(conc, top, ec50, slope):
     return top * conc**slope / (ec50**slope + conc**slope)
-
 
 # 1. Load or simulate data ---------------------------------------------------------------------------
 if USE_SIMULATED_DATA:
@@ -37,7 +40,7 @@ if USE_SIMULATED_DATA:
     for name, p in params.items():
         clean = hill(conc, **p)
         # --- NOISE SETTING ---
-        # To remove noise completely, comment out the line below and use `data[name] = clean`
+        # To remove noise completely, comment out the line below and use data[name] = clean
         noisy = clean + rng.normal(0, 4, size=conc.size)  # add measurement noise (SD = 4)
         data[name] = noisy
         # data[name] = clean
@@ -45,13 +48,12 @@ if USE_SIMULATED_DATA:
 else:
     # --- REAL EXPERIMENTAL DATA ---
     # Replace the example arrays below with your actual recordings (or load from CSV/Excel).
-    conc = np.array([0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000])  # input your concentrations here (µM)
+    conc = np.array([0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000])  # example concentrations (µM)
     data = {
         "WT":        np.array([1, 3, 8, 18, 35, 55, 75, 90, 98, 99, 99]),
         "Variant_A": np.array([2, 6, 15, 32, 55, 75, 88, 95, 99, 99, 100]),
     }
     params = None  # no "true" EC50 exists for real experimental data
-
 
 # 2 and 3. Fit each variant and tabulate -------------------------------------------------------------
 rows = []
@@ -90,14 +92,12 @@ results = pd.DataFrame(rows)
 wt_ec50 = results.loc[results["variant"] == "WT", "fitted_EC50"].iloc[0]
 results["EC50_fold_change"] = results["fitted_EC50"] / wt_ec50
 
-
 def label(fold):
     if fold < 0.5:
         return "more sensitive"
     if fold > 2:
         return "less sensitive"
     return "similar to WT"
-
 
 results["EC50_vs_WT"] = results["EC50_fold_change"].apply(label)
 results.loc[results["variant"] == "WT", "EC50_vs_WT"] = "reference"  # or "—" / np.nan
@@ -111,34 +111,44 @@ results = results.round(2)
 results.to_csv("dose_response_results.csv", index=False)
 
 # Display bordered, centred table
-styled_table = (
-    results.style
-    .hide(axis="index")
-    .format(precision=2)
-    .set_properties(**{
-        "text-align": "center",
-        "border": "1px solid #444",
-        "padding": "6px 10px"
-    })
-    .set_table_styles([
-        {
-            "selector": "th",
-            "props": [
-                ("text-align", "center"),
-                ("border", "1px solid #444"),
-                ("padding", "6px 10px"),
-                ("background-color", "#f2f2f2"),
-                ("color", "#000000"),
-                ("font-weight", "bold")
-            ]
-        },
-        {
-            "selector": "table",
-            "props": [("border-collapse", "collapse")]
-        }
-    ])
-)
-display(styled_table)
+def show_table(df):
+    """Bordered, centred table in Jupyter; plain text anywhere else."""
+    if display is not None:
+        try:
+            styled_table = (
+                df.style
+                .hide(axis="index")
+                .format(precision=2)
+                .set_properties(**{
+                    "text-align": "center",
+                    "border": "1px solid #444",
+                    "padding": "6px 10px"
+                })
+                .set_table_styles([
+                    {
+                        "selector": "th",
+                        "props": [
+                            ("text-align", "center"),
+                            ("border", "1px solid #444"),
+                            ("padding", "6px 10px"),
+                            ("background-color", "#f2f2f2"),
+                            ("color", "#000000"),
+                            ("font-weight", "bold")
+                        ]
+                    },
+                    {
+                        "selector": "table",
+                        "props": [("border-collapse", "collapse")]
+                    }
+                ])
+            )
+            display(styled_table)
+            return  # it worked, so skip the plain-text fallback below
+        except Exception as error:
+            print(f"(Styled table unavailable: {type(error).__name__}: {error})")
+    print(df.to_string(index=False))  # the only fallback line
+
+show_table(results)
 
 # 5. Plot --------------------------------------------------------------------------------------------
 fig, ax = plt.subplots(figsize=(8, 5))
