@@ -1,6 +1,5 @@
-# IMPORTANT: When USE_SIMULATED_DATA = True, the data here are SIMULATED.
-# They are not real GRIA3 measurements.
-# The aim is to practise the workflow: simulate -> fit -> tabulate -> plot.
+# IMPORTANT: When USE_SIMULATED_DATA = True, the data here are SIMULATED, when USE_SIMULATED_DATA = FALSE, user need to input their data
+# They are not real measurements from lab.
 
 import numpy as np
 import pandas as pd
@@ -8,23 +7,23 @@ import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
 from IPython.display import display
 
-# --- SWITCH DATA SOURCE HERE -----------------------------------------------
+# --- SWITCH DATA SOURCE HERE ------------------------------------------------------------------------
 USE_SIMULATED_DATA = True   # Set to False to use your own real measurements
-# ---------------------------------------------------------------------------
+# ----------------------------------------------------------------------------------------------------
 
 # Hill equation
 def hill(conc, top, ec50, slope):
     return top * conc**slope / (ec50**slope + conc**slope)
 
 
-# 1. Load or simulate data --------------------------------------------------
+# 1. Load or simulate data ---------------------------------------------------------------------------
 if USE_SIMULATED_DATA:
-    rng = np.random.default_rng(seed=67)  # fixed seed so results are reproducible
+    rng = np.random.default_rng(seed=67)  # fixed seed so results are reproducible for simulated data
 
-    # Concentrations in micromolar, spaced on a log scale (0.1 to 10,000 uM, 12 points)
-    conc = np.logspace(-1, 4, 12)
+    # Concentrations in micromolar, spaced on a log scale (typical for dose-response)
+    conc = np.logspace(-1, 4, 12)  # 0.1 to 10000 µM, 12 data points
 
-    # Parameters used to generate the data (invented for practice)
+    # Parameters used to generate the data (for practice purpose)
     params = {
         "WT":        dict(top=100, ec50=300, slope=1.0),
         "Variant_A": dict(top=100, ec50=80,  slope=1.0),   # more sensitive (lower EC50)
@@ -38,7 +37,7 @@ if USE_SIMULATED_DATA:
     for name, p in params.items():
         clean = hill(conc, **p)
         # --- NOISE SETTING ---
-        # To remove noise completely, comment out the two lines below and uncomment `data[name] = clean`
+        # To remove noise completely, comment out the line below and use `data[name] = clean`
         noisy = clean + rng.normal(0, 4, size=conc.size)  # add measurement noise (SD = 4)
         data[name] = noisy
         # data[name] = clean
@@ -46,15 +45,15 @@ if USE_SIMULATED_DATA:
 else:
     # --- REAL EXPERIMENTAL DATA ---
     # Replace the example arrays below with your actual recordings (or load from CSV/Excel).
-    conc = np.array([0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000])
+    conc = np.array([0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000])  # input your concentrations here (µM)
     data = {
-        "WT":        np.array([1, 3, 8, 18, 35, 55, 75, 90, 96, 98, 99]),
-        "Variant_A": np.array([2, 6, 15, 32, 55, 75, 88, 95, 98, 99, 100]),
+        "WT":        np.array([1, 3, 8, 18, 35, 55, 75, 90, 98, 99, 99]),
+        "Variant_A": np.array([2, 6, 15, 32, 55, 75, 88, 95, 99, 99, 100]),
     }
     params = None  # no "true" EC50 exists for real experimental data
 
 
-# 2 and 3. Fit each variant and tabulate ------------------------------------
+# 2 and 3. Fit each variant and tabulate -------------------------------------------------------------
 rows = []
 fits = {}
 for name, response in data.items():
@@ -87,7 +86,7 @@ for name, response in data.items():
 
 results = pd.DataFrame(rows)
 
-# 4. Compare with WT --------------------------------------------------------
+# 4. Compare with WT ---------------------------------------------------------------------------------
 wt_ec50 = results.loc[results["variant"] == "WT", "fitted_EC50"].iloc[0]
 results["EC50_fold_change"] = results["fitted_EC50"] / wt_ec50
 
@@ -101,9 +100,7 @@ def label(fold):
 
 
 results["EC50_vs_WT"] = results["EC50_fold_change"].apply(label)
-results.loc[results["variant"] == "WT", "EC50_vs_WT"] = "reference"
-results.loc[results["variant"] == "WT", "EC50_fold_change"] = np.nan
-
+results.loc[results["variant"] == "WT", "EC50_vs_WT"] = "reference"  # or "—" / np.nan
 # Quality check: flag unreliable fits
 unreliable = (results["EC50_std_error"] > results["fitted_EC50"]) | (
     results["fitted_EC50"] >= 9999
@@ -113,11 +110,11 @@ results.loc[unreliable, "EC50_vs_WT"] = "not assessed"
 results = results.round(2)
 results.to_csv("dose_response_results.csv", index=False)
 
-# Display bordered, centered table in JupyterLab / GitHub
+# Display bordered, centred table
 styled_table = (
     results.style
     .hide(axis="index")
-    .format(precision=2, na_rep="—")
+    .format(precision=2)
     .set_properties(**{
         "text-align": "center",
         "border": "1px solid #444",
@@ -143,7 +140,7 @@ styled_table = (
 )
 display(styled_table)
 
-# 5. Plot -------------------------------------------------------------------
+# 5. Plot --------------------------------------------------------------------------------------------
 fig, ax = plt.subplots(figsize=(8, 5))
 x_smooth = np.logspace(np.log10(conc.min()), np.log10(conc.max()), 200)
 for name, response in data.items():
@@ -153,7 +150,7 @@ for name, response in data.items():
 ax.set_xscale("log")
 ax.grid(True, which="major", linestyle="-", linewidth=0.6, alpha=0.5)
 ax.grid(True, which="minor", linestyle=":", linewidth=0.4, alpha=0.3)
-ax.set_xlabel("Glutamate concentration (uM, log scale)")
+ax.set_xlabel("Glutamate concentration (µM, log scale)")
 ylabel = "Response (% of maximum, simulated)" if USE_SIMULATED_DATA else "Response (% of maximum)"
 title = "Simulated dose-response curves with Hill fits" if USE_SIMULATED_DATA else "Dose-response curves with Hill fits"
 ax.set_ylabel(ylabel)
